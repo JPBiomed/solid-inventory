@@ -252,6 +252,8 @@ input[type="tel"], input[type="date"], input[type="email"], input:not([type]) {
   background: var(--accent-soft);
   color: var(--accent);
 }
+.item-icon img { width: 40px; height: 40px; object-fit: cover; border-radius: var(--radius-lg); }
+.item-icon img:not([src]) { visibility: hidden; }
 .item-text { display: flex; flex-direction: column; min-width: 0; }
 .item-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-qty { font-weight: 400; color: var(--text-secondary); font-size: var(--text-small); }
@@ -268,12 +270,37 @@ input[type="tel"], input[type="date"], input[type="email"], input:not([type]) {
 .pre { white-space: pre-wrap; }
 .hint .icon { width: 16px; height: 16px; vertical-align: -3px; }
 
+.photo-gallery { display: flex; gap: var(--space-2); overflow-x: auto; scroll-snap-type: x mandatory; }
+.photo-gallery img { height: 16rem; max-width: 100%; object-fit: cover; border-radius: var(--radius-lg); scroll-snap-align: start; background: var(--surface-recessed); }
+.photo-gallery img:not([src]) { width: 12rem; }
+
 /* ── Add and edit ───────────────────────────────────────── */
 
 .ask-form { max-width: 40rem; }
 .ask-form input, .item-form input:not([type="radio"]), .item-form select, .item-form textarea { width: 100%; }
 .ask-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .item-form { max-width: 40rem; }
+.photo-strip { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.photo-thumb { position: relative; margin: 0; }
+.photo-thumb img { width: 6rem; height: 6rem; object-fit: cover; border-radius: var(--radius-lg); display: block; }
+.photo-remove { position: absolute; top: var(--space-1); right: var(--space-1); background: var(--surface-elevated); padding: 2px; }
+.photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 6rem;
+  height: 6rem;
+  border: var(--border-width) dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-secondary);
+  font-size: var(--text-meta);
+  text-align: center;
+  cursor: pointer;
+}
+.photo-add:hover, #f-photo:focus-visible + .photo-add { border-color: var(--accent); color: var(--text-primary); }
+.photo-add .icon { width: 24px; height: 24px; color: var(--accent); }
 .kind-pick { border: none; padding: 0; margin: 0; display: flex; gap: var(--space-5); flex-wrap: wrap; }
 .kind-pick legend { padding: 0; }
 .kind-pick .icon { color: var(--accent); }

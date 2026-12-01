@@ -10,7 +10,8 @@ import { cleanUrl, displayName, makeModel, ownName, placeCounts, type Item } fro
 import type { Ctx } from "../routes";
 import { TYPES, typeById, typeByUrl } from "../types";
 import { ICON } from "../icons";
-import { $, busy, esc } from "../ui";
+import { shrinkPhoto } from "../photo";
+import { $, busy, esc, toast } from "../ui";
 
 export interface FormOpts {
   /** Shown above the form: where the proposal came from. */
@@ -40,6 +41,10 @@ export function renderItemForm(ctx: Ctx, item: Item, opts: FormOpts): string {
   return `
     ${opts.banner ?? ""}
     <form id="item-form" class="stack item-form" novalidate>
+      <div class="photo-strip" id="photo-strip" aria-label="Photos">
+        <input type="file" id="f-photo" accept="image/*" multiple class="visually-hidden" />
+        <label class="photo-add" for="f-photo">${ICON.camera}<span>Add a photo</span></label>
+      </div>
       <fieldset class="kind-pick">
         <legend class="group-label">This is a</legend>
         <label class="check-row"><input type="radio" name="kind" value="machine"${item.kind === "machine" ? " checked" : ""} /> ${ICON.machine} Machine</label>
@@ -85,8 +90,64 @@ export function renderItemForm(ctx: Ctx, item: Item, opts: FormOpts): string {
     </form>`;
 }
 
+/**
+ * The photos while the form is open: the ones already saved, and new ones
+ * kept in the tab until Save. Nothing is uploaded before Save, so cancelling
+ * leaves no orphan files in the pod; a removed photo's file is deleted only
+ * once the item no longer points at it.
+ */
+type Shot = { url: string; src: string } | { blob: Blob; src: string };
+
+function wirePhotos(ctx: Ctx, form: HTMLFormElement, item: Item): { collect(): Promise<{ photos: string[]; removed: string[] }> } {
+  const strip = $(form, "#photo-strip");
+  const picker = $(form, "#f-photo") as HTMLInputElement;
+  const addLabel = $(strip, ".photo-add");
+  let shots: Shot[] = [];
+  const removed: string[] = [];
+
+  const draw = () => {
+    strip.querySelectorAll(".photo-thumb").forEach((el) => el.remove());
+    shots.forEach((shot, i) => {
+      const fig = document.createElement("figure");
+      fig.className = "photo-thumb";
+      fig.innerHTML = `<img src="${esc(shot.src)}" alt="Photo ${i + 1}" /><button type="button" class="ghost icon-button small photo-remove" aria-label="Remove photo ${i + 1}">${ICON.close}</button>`;
+      fig.querySelector("button")!.addEventListener("click", () => {
+        if ("url" in shot) removed.push(shot.url);
+        else URL.revokeObjectURL(shot.src);
+        shots = shots.filter((s) => s !== shot);
+        draw();
+      });
+      strip.insertBefore(fig, addLabel);
+    });
+  };
+
+  void Promise.all(item.photos.map(async (url) => ({ url, src: await ctx.store.photoSrc(url) }))).then((saved) => {
+    shots = [...saved, ...shots];
+    if (form.isConnected) draw();
+  });
+
+  picker.addEventListener("change", async () => {
+    const files = [...(picker.files ?? [])];
+    picker.value = "";
+    for (const file of files) {
+      const blob = await shrinkPhoto(file);
+      shots.push({ blob, src: URL.createObjectURL(blob) });
+    }
+    draw();
+  });
+
+  return {
+    async collect() {
+      const photos: string[] = [];
+      for (const shot of shots) photos.push("url" in shot ? shot.url : await ctx.store.addPhoto(shot.blob));
+      return { photos, removed };
+    },
+  };
+}
+
 export function wireItemForm(ctx: Ctx, item: Item, opts: FormOpts): void {
   const form = $(ctx.app, "#item-form") as HTMLFormElement;
+  const photos = wirePhotos(ctx, form, item);
   const typeSelect = $(form, "#f-type") as HTMLSelectElement;
   const initialType = typeSelect.value;
   // Picking a type also says machine or tool, unless the person already chose.
@@ -129,7 +190,12 @@ export function wireItemForm(ctx: Ctx, item: Item, opts: FormOpts): void {
       name.addEventListener("input", () => name.setCustomValidity(""), { once: true });
       return;
     }
-    void busy(form.querySelector<HTMLButtonElement>("#save"), () => opts.onSave(next));
+    void busy(form.querySelector<HTMLButtonElement>("#save"), async () => {
+      const { photos: kept, removed } = await photos.collect();
+      await opts.onSave({ ...next, photos: kept });
+      // Only now that the item no longer points at them.
+      for (const url of removed) await ctx.store.removePhoto(url).catch(() => toast("A removed photo could not be deleted from the pod."));
+    });
   });
 }
 

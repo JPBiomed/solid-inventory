@@ -13,6 +13,12 @@ describe("share target", () => {
   it("ignores the address sign-in comes back to", () => {
     expect(shareTargetRoute("/", "?code=1&state=2")).toBeNull();
     expect(shareTargetRoute("/share-target", "")).toBeNull();
-    expect(shareTargetRoute("/share-target", "?text=Glowforge")).toMatch(/^\/new\?/);
+    expect(shareTargetRoute("/share-target", "?text=Glowforge", "/")).toMatch(/^\/new\?/);
+  });
+
+  // GitHub Pages serves the app under /<repo>/: the share menu opens /<repo>/share-target.
+  it("follows the base path the app is served under", () => {
+    expect(shareTargetRoute("/solid-inventory/share-target", "?text=Glowforge", "/solid-inventory/")).toMatch(/^\/new\?/);
+    expect(shareTargetRoute("/share-target", "?text=Glowforge", "/solid-inventory/")).toBeNull();
   });
 });

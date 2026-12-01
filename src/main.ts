@@ -26,7 +26,7 @@ import { seedDemo } from "./inventory/demo";
 import "./inventory/views/list";
 import "./inventory/views/add";
 import "./inventory/views/item";
-import { SHARE_TARGET_PATH, shareTargetRoute } from "./inventory/capture";
+import { shareTargetPath, shareTargetRoute } from "./inventory/capture";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -63,9 +63,9 @@ const PENDING_ROUTE = "inventory:pending-route";
 function rememberRoute(): void {
   // Android's share target launches `/share-target?text=…`: turn it into the
   // prefill route on `/`, which is also the only address sign-in redirects to.
-  if (location.pathname === SHARE_TARGET_PATH) {
+  if (location.pathname === shareTargetPath()) {
     const route = shareTargetRoute(location.pathname, location.search);
-    history.replaceState(null, "", `/${route ? `#${route}` : ""}`);
+    history.replaceState(null, "", `${import.meta.env.BASE_URL}${route ? `#${route}` : ""}`);
   }
   try {
     if (location.hash.length > 2) sessionStorage.setItem(PENDING_ROUTE, location.hash);

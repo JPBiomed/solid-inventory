@@ -6,6 +6,7 @@ account) under `<pod root>/inventory/`:
 | Document | Holds |
 |---|---|
 | `items/<id>.ttl` | one machine or tool, subject `#it` |
+| `photos/<id>.jpg` | a photo, linked from its item with `schema:image` |
 
 **One document per item**, on purpose (maps_of_making#112: several apps
 complement the same records over time). A maintenance log, a booking app or
@@ -35,6 +36,7 @@ available at a place"), `schema:IndividualProduct` (one physical thing), and
 | process | `inv:process` | Manufacturing process | Wikipedia URLs |
 | maker's page | `schema:url` | | |
 | manuals, guides | `inv:manual` | | iFixit, manuals, datasheets |
+| photos | `schema:image` | | files in `photos/`, at most 1600 px on the long side, JPEG; the first is the list's thumbnail |
 | catalogue entry | `inv:catalogueModel` | | the model in the Maps of Making catalogue, once it exists |
 | where it is | `inv:location` | (Location is future work in OKW) | text: a room, a bench |
 | serial number | `schema:serialNumber` | Serial number | |
@@ -47,8 +49,11 @@ available at a place"), `schema:IndividualProduct` (one physical thing), and
 
 **Saving replaces only these predicates** (and swaps `inv:Machine` /
 `inv:Tool`). Any other triple on `#it`, including types other apps add, is
-kept. Deleting an item deletes its document, other apps' additions with it;
-the app says so before it deletes.
+kept. Deleting an item deletes its document, other apps' additions with it,
+and the photo files it points at in `photos/` (never a picture elsewhere it
+links to); the app says so before it deletes. Photos are uploaded only on
+Save, and a removed photo's file is deleted only once the item no longer
+points at it.
 
 ## The model catalogue and the lookup
 

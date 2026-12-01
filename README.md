@@ -21,6 +21,8 @@ Contacts app. The kit's own guidance is in CLAUDE.md and docs/.
 - **Review before saving**, always. Name, make and model, type and place are
   open; serial number, condition, quantity, last maintenance and notes are
   one tap away.
+- **Photos**: take them with the phone's camera or pick them from the
+  gallery. They are shrunk to 1600 px before upload and kept in your pod.
 - **Machines and tools**, each a document of its own in your pod.
 - **Browse** everything, machines, tools, or one place; search as you type.
 - **Share to it** from Android: install it from Chrome, then share a page to it.
@@ -32,7 +34,7 @@ Contacts app. The kit's own guidance is in CLAUDE.md and docs/.
 - The lookup itself: until Maps of Making ships its endpoint and catalogue,
   the app only reads what the link or the words say (maker from the address,
   model from the page path, type from known words).
-- Photos (nameplate or machine) as an input.
+- Reading a photo (a nameplate) to fill in the make and model.
 - Showing the inventory on the map.
 
 ## Run
@@ -43,3 +45,12 @@ npm run dev      # http://localhost:5173/?demo for sample data
 npm run verify   # typecheck + tests + audit
 npm run build && npx wrangler deploy   # one Cloudflare Worker, static only
 ```
+
+### GitHub Pages
+
+Every push to `main` is built and published at
+`https://<owner>.github.io/solid-inventory/` by
+`.github/workflows/pages.yml` (after `npm run verify` passes). Once per
+repository, turn it on in Settings → Pages → Source: **GitHub Actions**.
+Sign-in needs nothing more: the app registers with the pod provider from
+whatever address it is opened at.

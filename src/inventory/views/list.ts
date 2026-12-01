@@ -11,7 +11,7 @@ function row(item: Item): string {
   return `
     <li class="item-row">
       <a class="item-link" href="${esc(itemHref(item))}">
-        <span class="item-icon">${kindIcon(item)}</span>
+        <span class="item-icon">${item.photos.length ? `<img data-thumb="${esc(item.photos[0])}" alt="" />` : kindIcon(item)}</span>
         <span class="item-text">
           <span class="item-name">${esc(displayName(item))}${item.quantity > 1 ? ` <span class="item-qty">×${item.quantity}</span>` : ""}</span>
           <span class="item-sub">${esc(itemSubline(item))}</span>
@@ -39,6 +39,15 @@ function empty(ctx: Ctx, filtered: boolean): string {
     </div>`;
 }
 
+/** Fills in the thumbnails once each photo has arrived; the row shows the kind's icon colour meanwhile. */
+function loadThumbs(ctx: Ctx): void {
+  ctx.app.querySelectorAll<HTMLImageElement>("img[data-thumb]").forEach((img) => {
+    void ctx.store.photoSrc(img.dataset.thumb!).then((src) => {
+      if (img.isConnected) img.src = src;
+    });
+  });
+}
+
 function renderList(ctx: Ctx, opts: { title: string; section: string; filter: (i: Item) => boolean }): void {
   const items = ctx.items.filter(opts.filter);
   const filtered = opts.section !== "all";
@@ -52,7 +61,9 @@ function renderList(ctx: Ctx, opts: { title: string; section: string; filter: (i
   // Typing in the search box re-renders the rows only, keeping the focus where it is.
   ctx.app.querySelector("#top-search")?.addEventListener("inventory-search", () => {
     if (items.length) $(ctx.app, "#rows").innerHTML = rows(ctx, items);
+    loadThumbs(ctx);
   });
+  loadThumbs(ctx);
 }
 
 registerRoute({ pattern: "/", render: (ctx) => renderList(ctx, { title: "Inventory", section: "all", filter: () => true }) });

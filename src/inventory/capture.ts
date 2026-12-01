@@ -8,8 +8,16 @@
  * looking it up.
  */
 
-/** The manifest's `share_target.action`. */
-export const SHARE_TARGET_PATH = "/share-target";
+/**
+ * The manifest's `share_target.action`, relative to where the app is served:
+ * `/share-target` on its own domain, `/solid-inventory/share-target` on
+ * GitHub Pages. `BASE_URL` is Vite's `base` (see vite.config.ts).
+ */
+export const SHARE_TARGET = "share-target";
+
+export function shareTargetPath(base: string = import.meta.env?.BASE_URL ?? "/"): string {
+  return `${base.endsWith("/") ? base : `${base}/`}${SHARE_TARGET}`;
+}
 
 /** The add route for something shared. */
 export function captureRoute(input: { text?: string; url?: string; title?: string }): string {
@@ -28,8 +36,8 @@ export function captureRoute(input: { text?: string; url?: string; title?: strin
  * is not one. A path of its own rather than a flag on `/`: sign-in returns to
  * `/?code=&state=`, which must never be taken for a share.
  */
-export function shareTargetRoute(pathname: string, search: string): string | null {
-  if (pathname !== SHARE_TARGET_PATH) return null;
+export function shareTargetRoute(pathname: string, search: string, base?: string): string | null {
+  if (pathname !== shareTargetPath(base)) return null;
   const q = new URLSearchParams(search);
   const text = q.get("text") ?? "";
   const url = q.get("url") ?? "";

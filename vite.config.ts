@@ -2,6 +2,11 @@ import { defineConfig } from "vitest/config";
 import { resolve } from "node:path";
 
 export default defineConfig({
+  // Where the app is served from. "/" on its own domain (the Cloudflare
+  // Worker); "/<repo>/" on GitHub Pages, set by .github/workflows/pages.yml.
+  // Every path the app builds by hand (the share target) reads it back from
+  // import.meta.env.BASE_URL, and the manifest only uses relative paths.
+  base: process.env.BASE_PATH || "/",
   build: {
     rollupOptions: {
       input: {

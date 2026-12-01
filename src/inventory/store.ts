@@ -2,7 +2,10 @@
  * Reading and writing items in the pod.
  *
  * Layout: `<pod>/inventory/items/<id>.ttl`, one document per item (why: see
- * model.ts). The folder is in the signed-in person's pod: for a space, that
+ * model.ts), and `<pod>/inventory/photos/<id>.jpg` for photos, linked from
+ * the item with `schema:image`. Photos sit in a folder of their own so the
+ * items folder lists only items, and so Backoffice can open the photos and
+ * an item together, or the items without the photos. The folder is in the signed-in person's pod: for a space, that
  * is the space's own account. Nothing here sets access: every item is private
  * until its owner opens it, to a group or to the map, in Backoffice.
  *
@@ -18,6 +21,7 @@ import {
   deleteFile,
   FetchError,
   getContainedResourceUrlAll,
+  overwriteFile,
   getSolidDataset,
   getThing,
   saveSolidDatasetAt,
@@ -47,11 +51,65 @@ const PARALLEL_READS = 8;
 export class InventoryStore {
   /** The items container, ending in `/`. */
   readonly root: string;
+  /** The photos container, ending in `/`. */
+  readonly photosRoot: string;
   readonly webId: string;
+  /** Photo URL → object URL, so a photo is fetched once per session, not once per screen. */
+  private photoCache = new Map<string, Promise<string>>();
 
-  constructor(podRoot: string, webId = "", folder = "inventory/items/") {
-    this.root = new URL(folder, podRoot).href;
+  constructor(podRoot: string, webId = "", folder = "inventory/") {
+    this.root = new URL(`${folder}items/`, podRoot).href;
+    this.photosRoot = new URL(`${folder}photos/`, podRoot).href;
     this.webId = webId;
+  }
+
+  /** Is this one of this app's photo files (rather than a picture on the web another app linked)? */
+  ownsPhoto(url: string): boolean {
+    return url.startsWith(this.photosRoot);
+  }
+
+  protected async putPhoto(url: string, photo: Blob): Promise<void> {
+    await overwriteFile(url, photo, { contentType: photo.type || "image/jpeg", fetch: authFetch });
+  }
+
+  protected async fetchPhoto(url: string): Promise<Blob> {
+    const res = await authFetch(url);
+    if (!res.ok) throw new Error(`photo answered ${res.status}`);
+    return res.blob();
+  }
+
+  /** Saves a photo as a file of its own; returns its URL, to put in the item's `photos`. */
+  async addPhoto(photo: Blob): Promise<string> {
+    const ext = photo.type === "image/png" ? "png" : photo.type === "image/webp" ? "webp" : photo.type === "image/heic" ? "heic" : "jpg";
+    const url = `${this.photosRoot}${newId()}.${ext}`;
+    await this.putPhoto(url, photo);
+    return url;
+  }
+
+  /** Deletes a photo file this app made. A link to a picture elsewhere is left alone; a file already gone is fine. */
+  async removePhoto(url: string): Promise<void> {
+    if (!this.ownsPhoto(url)) return;
+    try {
+      await this.remove(url);
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+    }
+    this.photoCache.delete(url);
+  }
+
+  /**
+   * What an `<img src>` can show. A private photo needs the session's token,
+   * which an `<img>` can't send, so it is fetched here and handed over as an
+   * object URL. A photo that can't be fetched gives its own URL back, so a
+   * public picture on the web still shows.
+   */
+  photoSrc(url: string): Promise<string> {
+    let src = this.photoCache.get(url);
+    if (!src) {
+      src = this.fetchPhoto(url).then((blob) => URL.createObjectURL(blob), () => url);
+      this.photoCache.set(url, src);
+    }
+    return src;
   }
 
   /** The documents in the items container. */
@@ -120,15 +178,18 @@ export class InventoryStore {
     return datasetToItem(ds, doc) ?? saved;
   }
 
-  /** Deletes the item's document, and with it whatever other apps wrote there. */
+  /** Deletes the item's document, whatever other apps wrote there, and its photos. */
   async delete(item: Item): Promise<void> {
     await this.remove(docOf(item.id));
+    // After the document: a photo left over is only wasted space, an item pointing at a deleted photo is a broken record.
+    await Promise.all(item.photos.map((p) => this.removePhoto(p).catch(() => undefined)));
   }
 }
 
 /** The same app with nothing leaving the tab: `?demo`. Gone on reload. */
 export class DemoStore extends InventoryStore {
   private docs = new Map<string, SolidDataset>();
+  readonly photoFiles = new Map<string, Blob>();
 
   constructor() {
     super("https://demo.invalid/", "https://demo.invalid/profile/card#me");
@@ -152,5 +213,16 @@ export class DemoStore extends InventoryStore {
 
   protected async remove(doc: string): Promise<void> {
     this.docs.delete(doc);
+    this.photoFiles.delete(doc);
+  }
+
+  protected async putPhoto(url: string, photo: Blob): Promise<void> {
+    this.photoFiles.set(url, photo);
+  }
+
+  protected async fetchPhoto(url: string): Promise<Blob> {
+    const blob = this.photoFiles.get(url);
+    if (!blob) throw new Error("no such photo");
+    return blob;
   }
 }

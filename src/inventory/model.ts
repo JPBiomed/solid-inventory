@@ -50,6 +50,8 @@ export interface Item {
   productPage: string;
   /** Manuals, repair guides (iFixit), datasheets. */
   manuals: string[];
+  /** Photos of this machine, first one shown in the list. Files in the pod (see store.ts). */
+  photos: string[];
   /** The model's entry in the Maps of Making catalogue, once it has one. */
   catalogueModel: string;
   /** Where it is: a room, a bench, a shelf. As typed. */
@@ -70,7 +72,7 @@ export interface Item {
 
 export function emptyItem(kind: Kind = "machine"): Item {
   return {
-    id: "", kind, name: "", make: "", model: "", typeUrl: "", processes: [], productPage: "", manuals: [],
+    id: "", kind, name: "", make: "", model: "", typeUrl: "", processes: [], productPage: "", manuals: [], photos: [],
     catalogueModel: "", location: "", serial: "", condition: "", quantity: 1, lastMaintained: "", notes: "", source: "manual",
   };
 }
@@ -78,7 +80,7 @@ export function emptyItem(kind: Kind = "machine"): Item {
 /** The predicates this app writes. Saving replaces these and leaves everything else on the item alone. */
 export const OWNED = [
   SCHEMA("name"), SCHEMA("manufacturer"), SCHEMA("model"), SCHEMA("category"), INV("process"), SCHEMA("url"),
-  INV("manual"), INV("catalogueModel"), INV("location"), SCHEMA("serialNumber"), INV("condition"), INV("quantity"),
+  INV("manual"), SCHEMA("image"), INV("catalogueModel"), INV("location"), SCHEMA("serialNumber"), INV("condition"), INV("quantity"),
   INV("lastMaintained"), SCHEMA("description"), DCT("source"), DCT("modified"),
 ];
 
@@ -112,6 +114,7 @@ export function thingToItem(t: Thing): Item {
     processes: getUrlAll(t, INV("process")),
     productPage: getUrl(t, SCHEMA("url")) ?? "",
     manuals: getUrlAll(t, INV("manual")),
+    photos: getUrlAll(t, SCHEMA("image")),
     catalogueModel: getUrl(t, INV("catalogueModel")) ?? "",
     location: text(t, INV("location")),
     serial: text(t, SCHEMA("serialNumber")),
@@ -172,6 +175,10 @@ export function applyItem(existing: Thing | null, item: Item, opts: { now: Date;
   for (const p of new Set(item.processes)) url(INV("process"), p);
   url(SCHEMA("url"), item.productPage);
   for (const m of new Set(item.manuals)) url(INV("manual"), m);
+  // Order matters (the first is the list's thumbnail) and RDF keeps none, so
+  // the order is not promised to survive another app's rewrite: good enough
+  // for a thumbnail, and nothing else depends on it.
+  for (const ph of new Set(item.photos)) url(SCHEMA("image"), ph);
   url(INV("catalogueModel"), item.catalogueModel);
   str(INV("location"), item.location);
   str(SCHEMA("serialNumber"), item.serial);

@@ -43,6 +43,7 @@ function renderItem(ctx: Ctx): void {
       <a class="button-link ghost small" href="${esc(itemHref(item))}/edit">${ICON.edit}<span>Edit</span></a>
       <button type="button" class="ghost small" id="delete">${ICON.trash}<span>Delete</span></button>`,
     body: `
+      ${item.photos.length ? `<div class="photo-gallery">${item.photos.map((_, i) => `<img data-photo="${i}" alt="Photo ${i + 1} of ${esc(displayName(item))}" />`).join("")}</div>` : ""}
       <section class="card-section stack">
         <p class="item-kind">${kindIcon(item)} ${item.kind === "tool" ? "Tool" : "Machine"}${item.quantity > 1 ? ` · ${item.quantity} of them` : ""}</p>
         <ul class="details">
@@ -64,10 +65,16 @@ function renderItem(ctx: Ctx): void {
       <dialog class="sheet" id="confirm-delete">
         <form method="dialog" class="stack">
           <h2>Delete ${esc(displayName(item))}?</h2>
-          <p class="hint">This removes its document from your pod, including anything other apps added to it.</p>
+          <p class="hint">This removes it and its photos from your pod, including anything other apps added to it.</p>
           <div class="sheet-actions"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" id="confirm">Delete</button></div>
         </form>
       </dialog>`,
+  });
+  item.photos.forEach((url, i) => {
+    void ctx.store.photoSrc(url).then((src) => {
+      const img = ctx.app.querySelector<HTMLImageElement>(`img[data-photo="${i}"]`);
+      if (img) img.src = src;
+    });
   });
   const dialog = $(ctx.app, "#confirm-delete") as HTMLDialogElement;
   $(ctx.app, "#delete").addEventListener("click", () => dialog.showModal());

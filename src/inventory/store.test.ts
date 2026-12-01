@@ -23,3 +23,20 @@ describe("store", () => {
     expect(await store.load()).toEqual([]);
   });
 });
+
+describe("photos", () => {
+  it("saves a photo as its own file and deletes it with the item", async () => {
+    const store = new DemoStore();
+    const url = await store.addPhoto(new Blob(["x"], { type: "image/jpeg" }));
+    expect(url).toMatch(/^https:\/\/demo\.invalid\/inventory\/photos\/[a-z0-9]+\.jpg$/);
+    const item = await store.save({ ...emptyItem(), name: "Laser", photos: [url, "https://example.org/elsewhere.jpg"] });
+    expect((await store.load())[0].photos).toEqual(expect.arrayContaining([url, "https://example.org/elsewhere.jpg"]));
+    await store.delete(item);
+    expect(store.photoFiles.size).toBe(0);
+  });
+
+  it("never deletes a picture it did not make", async () => {
+    const store = new DemoStore();
+    await expect(store.removePhoto("https://example.org/elsewhere.jpg")).resolves.toBeUndefined();
+  });
+});
