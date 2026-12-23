@@ -33,6 +33,9 @@ available at a place"), `schema:IndividualProduct` (one physical thing), and
 | make | `schema:manufacturer` | Make | text |
 | model | `schema:model` | Model | text |
 | type | `schema:category` | Equipment type | a Wikipedia URL, as OKW asks (list in `src/inventory/types.ts`) |
+| shared type | `inv:equipmentType` | | the type's address in the [shared list](https://github.com/mapsofmaking/mapsofmaking_ontology/tree/main/standards/lists), `https://mapsofmaking.org/ns/equipment#<id>`, same ids as `types.ts`; filled in on the next save of an older record |
+| in use | `inv:lifecycle` | | machines only: `inv:Planned`, `inv:InService`, `inv:Retired`. Whether it works today is Maintenance's record |
+| standard | `dct:conformsTo` | | the [machine standard](https://github.com/mapsofmaking/mapsofmaking_ontology/tree/main/standards/machine/1), on a machine that has a type |
 | process | `inv:process` | Manufacturing process | Wikipedia URLs |
 | maker's page | `schema:url` | | |
 | manuals, guides | `inv:manual` | | iFixit, manuals, datasheets |
@@ -41,7 +44,7 @@ available at a place"), `schema:IndividualProduct` (one physical thing), and
 | where it is | `inv:location` | (Location is future work in OKW) | text: a room, a bench |
 | serial number | `schema:serialNumber` | Serial number | |
 | condition | `inv:condition` | Condition | free text |
-| how many | `inv:quantity` (xsd:integer) | Quantity | written only above 1 |
+| how many | `inv:quantity` (xsd:integer) | Quantity | tools only, above 1. Several machines are saved as one record each; a machine that still carries it is split on its next save |
 | last maintained | `inv:lastMaintained` | Last maintained | free text or a date |
 | notes | `schema:description` | Additional information | |
 | how it got here | `dct:source` | Data collection method | `manual`, `lookup`, `share` |

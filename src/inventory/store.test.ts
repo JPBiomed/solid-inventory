@@ -24,6 +24,28 @@ describe("store", () => {
   });
 });
 
+describe("several identical machines", () => {
+  it("become one record each", async () => {
+    const store = new DemoStore();
+    await store.saveEach({ ...emptyItem(), name: "Printer", quantity: 3 });
+    expect((await store.load()).map((i) => `${i.name}: ${i.quantity}`).sort()).toEqual(["Printer (2): 1", "Printer (3): 1", "Printer: 1"]);
+  });
+
+  it("leave no half-made copies when a save fails", async () => {
+    class Failing extends DemoStore {
+      writes = 0;
+      protected async write(...args: Parameters<DemoStore["write"]>): Promise<void> {
+        if (++this.writes === 3) throw new Error("connection lost");
+        return super.write(...args);
+      }
+    }
+    const store = new Failing();
+    const printer = await store.save({ ...emptyItem(), name: "Printer", quantity: 3 });
+    await expect(store.saveEach(printer)).rejects.toThrow("connection lost");
+    expect((await store.load()).map((i) => [i.name, i.quantity])).toEqual([["Printer", 3]]);
+  });
+});
+
 describe("photos", () => {
   it("saves a photo as its own file and deletes it with the item", async () => {
     const store = new DemoStore();

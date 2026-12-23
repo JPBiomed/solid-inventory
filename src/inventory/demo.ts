@@ -18,5 +18,5 @@ export async function seedDemo(store: InventoryStore): Promise<void> {
     of("hand-tool", { name: "Japanese pull saw", location: "Wood shop" }),
   ];
   let day = 0;
-  for (const item of items) await store.save(item, new Date(Date.UTC(2026, 10, 1 + day++)));
+  for (const item of items) await store.saveEach(item, new Date(Date.UTC(2026, 10, 1 + day++)));
 }

@@ -30,7 +30,7 @@ import {
 } from "@inrupt/solid-client";
 import { authFetch } from "../lib/auth";
 import { readTurtle } from "../lib/read";
-import { applyItem, datasetToItem, docOf, newId, subjectOf, type Item } from "./model";
+import { applyItem, datasetToItem, docOf, newId, splitMachine, subjectOf, type Item } from "./model";
 
 const displayFetch: typeof fetch = async (input) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -176,6 +176,23 @@ export class InventoryStore {
     ds = setThing(ds, thing);
     await this.write(doc, ds);
     return datasetToItem(ds, doc) ?? saved;
+  }
+
+  /**
+   * Saves an item, and several identical machines as one record each. The
+   * copies go first: if one fails, those already made are taken back and the
+   * original still says how many there are, so trying again adds no doubles.
+   */
+  async saveEach(item: Item, now = new Date()): Promise<Item[]> {
+    const [first, ...copies] = splitMachine(item);
+    const made: Item[] = [];
+    try {
+      for (const copy of copies) made.push(await this.save(copy, now));
+      return [await this.save(first, now), ...made];
+    } catch (err) {
+      await Promise.all(made.map((m) => this.delete(m).catch(() => undefined)));
+      throw err;
+    }
   }
 
   /** Deletes the item's document, whatever other apps wrote there, and its photos. */

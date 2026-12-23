@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { addStringNoLocale, addUrl, createThing, getStringNoLocale, getUrlAll } from "@inrupt/solid-client";
-import { applyItem, cleanUrl, emptyItem, matchesQuery, ownName, placeCounts, thingToItem } from "./model";
-import { INV, IOP, RDF_TYPE, SCHEMA } from "./vocab";
+import { applyItem, cleanUrl, emptyItem, matchesQuery, ownName, placeCounts, splitMachine, thingToItem } from "./model";
+import { typeById, typeOf } from "./types";
+import { DCT, EQUIPMENT, INV, IOP, MACHINE_STANDARD, RDF_TYPE, SCHEMA } from "./vocab";
 
 const id = "https://pod.example/inventory/items/abc.ttl#it";
 const now = new Date("2026-12-01T12:00:00Z");
@@ -9,7 +10,7 @@ const now = new Date("2026-12-01T12:00:00Z");
 describe("item ↔ RDF", () => {
   it("round-trips every field", () => {
     const item = {
-      ...emptyItem("tool"), id, name: "Bench drill", make: "Bosch", model: "PBD 40", typeUrl: "https://en.wikipedia.org/wiki/Drill_press",
+      ...emptyItem("tool"), id, name: "Bench drill", make: "Bosch", model: "PBD 40", typeUrl: "https://en.wikipedia.org/wiki/Drill_press", typeIri: EQUIPMENT("drill-press"),
       processes: ["https://en.wikipedia.org/wiki/Drilling"], productPage: "https://www.bosch-diy.com/pbd-40", manuals: ["https://www.ifixit.com/Device/X"],
       location: "Wood shop", serial: "SN1", condition: "works", quantity: 2, lastMaintained: "2026-10-01", notes: "Chuck key on the wall", source: "lookup",
     };
@@ -50,6 +51,48 @@ describe("item ↔ RDF", () => {
   it("names an item from make and model when it has no name", () => {
     const t = applyItem(null, { ...emptyItem(), id, make: "Prusa Research", model: "MK4" }, { now });
     expect(getStringNoLocale(t, SCHEMA("name"))).toBe("Prusa Research MK4");
+  });
+});
+
+describe("the machine standard", () => {
+  const laser = { ...emptyItem(), id, name: "Laser", typeUrl: typeById("laser-cutter")!.url };
+
+  it("gives a machine its shared type and lifecycle, also one saved before they existed", () => {
+    const t = applyItem(null, laser, { now });
+    expect(getUrlAll(t, INV("equipmentType"))).toEqual([EQUIPMENT("laser-cutter")]);
+    expect(getUrlAll(t, INV("lifecycle"))).toEqual([INV("InService")]);
+    expect(getUrlAll(t, DCT("conformsTo"))).toEqual([MACHINE_STANDARD]);
+    expect(thingToItem(applyItem(t, { ...laser, lifecycle: "retired" }, { now })).lifecycle).toBe("retired");
+  });
+
+  it("does not claim the standard when it is not followed", () => {
+    const followed = applyItem(null, laser, { now });
+    for (const item of [{ ...laser, typeUrl: "" }, { ...laser, quantity: 2 }, { ...laser, kind: "tool" as const }]) {
+      expect(getUrlAll(applyItem(followed, item, { now }), DCT("conformsTo"))).toEqual([]);
+    }
+  });
+
+  // Both 3D printers have the same Wikipedia page.
+  it("tells a resin printer from a filament one", () => {
+    const resin = typeById("resin-printer")!;
+    const back = thingToItem(applyItem(null, { ...emptyItem(), id, name: "Form 4", typeUrl: resin.url, processes: resin.processes }, { now }));
+    expect(typeOf(back)?.id).toBe("resin-printer");
+    expect(typeOf({ typeUrl: resin.url, processes: [] })).toBeUndefined();
+  });
+
+  it("keeps a type from the shared list this app does not know", () => {
+    const t = applyItem(null, { ...emptyItem(), id, name: "Kiln", typeIri: EQUIPMENT("kiln") }, { now });
+    expect(thingToItem(t).typeIri).toBe(EQUIPMENT("kiln"));
+  });
+});
+
+describe("splitMachine", () => {
+  it("makes one record per machine, without sharing photos or serial numbers", () => {
+    const all = splitMachine({ ...emptyItem(), id, make: "Prusa", model: "MK4", quantity: 3, serial: "S1", photos: ["https://pod.example/p.jpg"] });
+    expect(all.map((i) => [i.id, i.name, i.quantity, i.serial, i.photos.length])).toEqual([[id, "", 1, "S1", 1], ["", "Prusa MK4 (2)", 1, "", 0], ["", "Prusa MK4 (3)", 1, "", 0]]);
+  });
+  it("leaves a set of tools together", () => {
+    expect(splitMachine({ ...emptyItem("tool"), quantity: 4 })).toHaveLength(1);
   });
 });
 

@@ -55,9 +55,9 @@ function renderReview(ctx: Ctx, item: Item, banner: string): void {
     submitLabel: "Save",
     cancelHref: "#/new",
     onSave: async (next: Item) => {
-      const saved = await ctx.store.save(next);
+      const saved = await ctx.store.saveEach(next);
       toast(savedMessage(saved));
-      ctx.go(itemHref(saved).slice(1));
+      ctx.go(itemHref(saved[0]).slice(1));
     },
   };
   renderFrame(ctx, { title: "Check and save", back: "#/new", body: renderItemForm(ctx, item, opts) });

@@ -6,9 +6,9 @@
  * rest is one tap away. Everything the maker's page knows should already be
  * filled in, so most people only type where the thing sits.
  */
-import { cleanUrl, displayName, makeModel, ownName, placeCounts, type Item } from "../model";
+import { cleanUrl, displayName, makeModel, ownName, placeCounts, type Item, type Lifecycle } from "../model";
 import type { Ctx } from "../routes";
-import { TYPES, typeById, typeByUrl } from "../types";
+import { TYPES, typeById, typeIri, typeOf } from "../types";
 import { ICON } from "../icons";
 import { shrinkPhoto } from "../photo";
 import { $, busy, esc, toast } from "../ui";
@@ -24,8 +24,9 @@ export interface FormOpts {
 const input = (label: string, name: string, value: string, extra = "") => `
   <div class="field"><label for="f-${name}">${esc(label)}</label><input id="f-${name}" name="${name}" value="${esc(value)}" ${extra} /></div>`;
 
-function typeOptions(current: string): string {
-  const known = typeByUrl(current);
+function typeOptions(item: Item): string {
+  const current = item.typeUrl || item.typeIri;
+  const known = typeOf(item);
   const group = (kind: "machine" | "tool", label: string) =>
     `<optgroup label="${label}">${TYPES.filter((t) => t.kind === kind)
       .map((t) => `<option value="${t.id}"${known?.id === t.id ? " selected" : ""}>${esc(t.label)}</option>`)
@@ -35,9 +36,14 @@ function typeOptions(current: string): string {
   return `<option value=""${current ? "" : " selected"}>Not sure</option>${foreign}${group("machine", "Machines")}${group("tool", "Tools")}`;
 }
 
+export const LIFECYCLE_LABEL: Record<Lifecycle, string> = { inService: "In use", planned: "Planned", retired: "Retired" };
+
+/** A typo in "How many" must not fill the pod with records. */
+const MOST_AT_ONCE = 20;
+
 export function renderItemForm(ctx: Ctx, item: Item, opts: FormOpts): string {
   const places = placeCounts(ctx.items).map(([p]) => p);
-  const more = Boolean(item.serial || item.condition || item.quantity > 1 || item.lastMaintained || item.notes);
+  const more = Boolean(item.serial || item.condition || item.quantity > 1 || item.lifecycle !== "inService" || item.lastMaintained || item.notes);
   return `
     ${opts.banner ?? ""}
     <form id="item-form" class="stack item-form" novalidate>
@@ -55,7 +61,7 @@ export function renderItemForm(ctx: Ctx, item: Item, opts: FormOpts): string {
         ${input("Make", "make", item.make, 'placeholder="Prusa Research"')}
         ${input("Model", "model", item.model, 'placeholder="MK4"')}
       </div>
-      <div class="field"><label for="f-type">Type</label><select id="f-type" name="type">${typeOptions(item.typeUrl)}</select></div>
+      <div class="field"><label for="f-type">Type</label><select id="f-type" name="type">${typeOptions(item)}</select></div>
       ${input("Where it is", "location", item.location, 'list="places" placeholder="Wood shop, back room, shelf 3…"')}
       <datalist id="places">${places.map((p) => `<option value="${esc(p)}"></option>`).join("")}</datalist>
 
@@ -66,6 +72,9 @@ export function renderItemForm(ctx: Ctx, item: Item, opts: FormOpts): string {
             ${input("Serial number", "serial", item.serial)}
             ${input("How many", "quantity", String(item.quantity || 1), 'type="number" min="1" step="1" inputmode="numeric"')}
           </div>
+          <p class="hint">Several machines are saved as one record each, so each can be booked or repaired on its own. Tools stay together.</p>
+          <div class="field"><label for="f-lifecycle">For a machine: is it in use?</label><select id="f-lifecycle" name="lifecycle">
+            ${(Object.keys(LIFECYCLE_LABEL) as Lifecycle[]).map((k) => `<option value="${k}"${item.lifecycle === k ? " selected" : ""}>${LIFECYCLE_LABEL[k]}</option>`).join("")}</select></div>
           ${input("Condition", "condition", item.condition, 'list="conditions" placeholder="Works, needs a new belt…"')}
           <datalist id="conditions"><option value="Works"></option><option value="Needs repair"></option><option value="Out of order"></option></datalist>
           ${input("Last maintained", "lastMaintained", item.lastMaintained, 'placeholder="2026-11-20"')}
@@ -164,19 +173,21 @@ export function wireItemForm(ctx: Ctx, item: Item, opts: FormOpts): void {
     const get = (k: string) => String(f.get(k) ?? "").trim();
     const typeValue = get("type");
     const type = typeById(typeValue);
-    const typeUrl = typeValue.startsWith("url:") ? typeValue.slice(4) : type?.url ?? "";
+    const sameType = typeValue === initialType;
     const next: Item = {
       ...item,
       kind: get("kind") === "tool" ? "tool" : "machine",
       name: get("name"),
       make: get("make"),
       model: get("model"),
-      typeUrl,
+      typeUrl: sameType ? item.typeUrl : type?.url ?? "",
+      typeIri: sameType && item.typeIri ? item.typeIri : type ? typeIri(type) : "",
       // The processes a lookup found are kept while the type is unchanged; a new type brings its own.
-      processes: typeValue === initialType ? item.processes : type?.processes ?? [],
+      processes: sameType ? item.processes : type?.processes ?? [],
       location: get("location"),
       serial: get("serial"),
       quantity: Math.max(1, Math.floor(Number(get("quantity")) || 1)),
+      lifecycle: get("lifecycle") as Lifecycle,
       condition: get("condition"),
       lastMaintained: get("lastMaintained"),
       notes: get("notes"),
@@ -190,6 +201,14 @@ export function wireItemForm(ctx: Ctx, item: Item, opts: FormOpts): void {
       name.addEventListener("input", () => name.setCustomValidity(""), { once: true });
       return;
     }
+    if (next.kind === "machine" && next.quantity > MOST_AT_ONCE) {
+      const many = $(form, "#f-quantity") as HTMLInputElement;
+      many.setCustomValidity(`At most ${MOST_AT_ONCE} machines at once.`);
+      many.closest("details")!.open = true;
+      many.reportValidity();
+      many.addEventListener("input", () => many.setCustomValidity(""), { once: true });
+      return;
+    }
     void busy(form.querySelector<HTMLButtonElement>("#save"), async () => {
       const { photos: kept, removed } = await photos.collect();
       await opts.onSave({ ...next, photos: kept });
@@ -199,6 +218,6 @@ export function wireItemForm(ctx: Ctx, item: Item, opts: FormOpts): void {
   });
 }
 
-export function savedMessage(item: Item): string {
-  return `${displayName(item)} saved.`;
+export function savedMessage(saved: Item[]): string {
+  return saved.length > 1 ? `${saved.length} machines saved, one record each.` : `${displayName(saved[0])} saved.`;
 }

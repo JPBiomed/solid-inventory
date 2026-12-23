@@ -16,7 +16,7 @@
  */
 import { LOOKUP_ENDPOINT } from "../config";
 import { cleanUrl } from "./model";
-import { guessType, typeByUrl, type Kind } from "./types";
+import { guessType, typeOf, type Kind } from "./types";
 
 export interface Proposal {
   kind: Kind;
@@ -167,7 +167,7 @@ export async function lookup(
     const body: unknown = await res.json();
     if (!isProposalLike(body)) throw new Error("lookup answered something that is not a record");
     const typeUrl = s(body.typeUrl) || guess.typeUrl;
-    const kind = body.kind === "tool" || body.kind === "machine" ? body.kind : typeByUrl(typeUrl)?.kind ?? guess.kind;
+    const kind = body.kind === "tool" || body.kind === "machine" ? body.kind : typeOf({ typeUrl, processes: [] })?.kind ?? guess.kind;
     return {
       kind,
       name: s(body.name),
