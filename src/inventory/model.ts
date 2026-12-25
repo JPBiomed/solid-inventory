@@ -26,12 +26,16 @@ import {
   getUrl,
   getUrlAll,
   removeAll,
+  removeUrl,
   type SolidDataset,
   type Thing,
 } from "@inrupt/solid-client";
 import { readLiteral } from "../lib/literal";
-import type { Kind } from "./types";
-import { DCT, INV, IOP, RDF_TYPE, SCHEMA } from "./vocab";
+import { typeIri, typeOf, type Kind } from "./types";
+import { DCT, INV, IOP, MACHINE_STANDARD, RDF_TYPE, SCHEMA } from "./vocab";
+
+/** Is it here to be used? Whether it works today is not said here: that is Maintenance's status record. */
+export type Lifecycle = "planned" | "inService" | "retired";
 
 export interface Item {
   /** The subject IRI, `…/items/<id>.ttl#it`. Empty on an item not yet saved. */
@@ -44,6 +48,8 @@ export interface Item {
   model: string;
   /** OKW "equipment type": a Wikipedia URL (see types.ts). */
   typeUrl: string;
+  /** The type's address in the shared equipment list; "" on records saved before it existed. */
+  typeIri: string;
   /** OKW "manufacturing process": Wikipedia URLs. */
   processes: string[];
   /** The manufacturer's page for this model. */
@@ -59,7 +65,10 @@ export interface Item {
   serial: string;
   /** OKW "condition", free text: "works", "needs a new belt"… */
   condition: string;
+  /** Tools only, above 1. Machines are one record each (see `splitMachine`); older records may still carry it. */
   quantity: number;
+  /** Written for machines only. */
+  lifecycle: Lifecycle;
   /** OKW "last maintained", as typed or as a date. */
   lastMaintained: string;
   notes: string;
@@ -72,8 +81,8 @@ export interface Item {
 
 export function emptyItem(kind: Kind = "machine"): Item {
   return {
-    id: "", kind, name: "", make: "", model: "", typeUrl: "", processes: [], productPage: "", manuals: [], photos: [],
-    catalogueModel: "", location: "", serial: "", condition: "", quantity: 1, lastMaintained: "", notes: "", source: "manual",
+    id: "", kind, name: "", make: "", model: "", typeUrl: "", typeIri: "", processes: [], productPage: "", manuals: [], photos: [],
+    catalogueModel: "", location: "", serial: "", condition: "", quantity: 1, lifecycle: "inService", lastMaintained: "", notes: "", source: "manual",
   };
 }
 
@@ -81,8 +90,10 @@ export function emptyItem(kind: Kind = "machine"): Item {
 export const OWNED = [
   SCHEMA("name"), SCHEMA("manufacturer"), SCHEMA("model"), SCHEMA("category"), INV("process"), SCHEMA("url"),
   INV("manual"), SCHEMA("image"), INV("catalogueModel"), INV("location"), SCHEMA("serialNumber"), INV("condition"), INV("quantity"),
-  INV("lastMaintained"), SCHEMA("description"), DCT("source"), DCT("modified"),
+  INV("lastMaintained"), SCHEMA("description"), DCT("source"), DCT("modified"), INV("equipmentType"), INV("lifecycle"),
 ];
+
+const LIFECYCLE_IRI: Record<Lifecycle, string> = { planned: INV("Planned"), inService: INV("InService"), retired: INV("Retired") };
 
 const KIND_TYPE: Record<Kind, string> = { machine: INV("Machine"), tool: INV("Tool") };
 
@@ -111,6 +122,7 @@ export function thingToItem(t: Thing): Item {
     make: text(t, SCHEMA("manufacturer")),
     model: text(t, SCHEMA("model")),
     typeUrl: getUrl(t, SCHEMA("category")) ?? "",
+    typeIri: getUrl(t, INV("equipmentType")) ?? "",
     processes: getUrlAll(t, INV("process")),
     productPage: getUrl(t, SCHEMA("url")) ?? "",
     manuals: getUrlAll(t, INV("manual")),
@@ -120,6 +132,7 @@ export function thingToItem(t: Thing): Item {
     serial: text(t, SCHEMA("serialNumber")),
     condition: text(t, INV("condition")),
     quantity: q && q > 0 ? q : 1,
+    lifecycle: (Object.keys(LIFECYCLE_IRI) as Lifecycle[]).find((k) => LIFECYCLE_IRI[k] === getUrl(t, INV("lifecycle"))) ?? "inService",
     lastMaintained: text(t, INV("lastMaintained")),
     notes: text(t, SCHEMA("description")),
     source: getStringNoLocale(t, DCT("source")) ?? "",
@@ -172,6 +185,9 @@ export function applyItem(existing: Thing | null, item: Item, opts: { now: Date;
   str(SCHEMA("manufacturer"), item.make);
   str(SCHEMA("model"), item.model);
   url(SCHEMA("category"), item.typeUrl);
+  const known = typeOf(item);
+  const equipmentType = item.typeIri || (known ? typeIri(known) : "");
+  url(INV("equipmentType"), equipmentType);
   for (const p of new Set(item.processes)) url(INV("process"), p);
   url(SCHEMA("url"), item.productPage);
   for (const m of new Set(item.manuals)) url(INV("manual"), m);
@@ -184,6 +200,10 @@ export function applyItem(existing: Thing | null, item: Item, opts: { now: Date;
   str(SCHEMA("serialNumber"), item.serial);
   str(INV("condition"), item.condition);
   if (item.quantity > 1) t = addInteger(t, INV("quantity"), Math.floor(item.quantity));
+  if (item.kind === "machine") t = addUrl(t, INV("lifecycle"), LIFECYCLE_IRI[item.lifecycle]);
+  // Said only when true: a machine whose type nobody chose does not follow the standard yet.
+  t = removeUrl(t, DCT("conformsTo"), MACHINE_STANDARD);
+  if (item.kind === "machine" && equipmentType && item.quantity <= 1) t = addUrl(t, DCT("conformsTo"), MACHINE_STANDARD);
   str(INV("lastMaintained"), item.lastMaintained);
   str(SCHEMA("description"), item.notes);
   str(DCT("source"), item.source);
@@ -219,6 +239,23 @@ export function ownName(item: Item): string {
 /** "Prusa Research MK4" when there is no name of its own. */
 export function displayName(item: Item): string {
   return item.name || makeModel(item) || "Unnamed item";
+}
+
+/**
+ * Several identical machines as one record each, because one of three
+ * printers can be broken, booked or sold while the others are not. The first
+ * keeps the record, its photos and what other apps added. The copies leave
+ * out what is true of one machine only: serial number, condition, service
+ * date, and photos (deleting a machine deletes its photo files, so two
+ * records must not share one). Tools stay a set with a quantity.
+ */
+export function splitMachine(item: Item): Item[] {
+  if (item.kind === "tool" || item.quantity <= 1) return [item];
+  const first = { ...item, quantity: 1 };
+  const copies = Array.from({ length: item.quantity - 1 }, (_, i) => ({
+    ...first, id: "", name: `${displayName(item)} (${i + 2})`, serial: "", condition: "", lastMaintained: "", photos: [],
+  }));
+  return [first, ...copies];
 }
 
 export function matchesQuery(item: Item, q: string): boolean {

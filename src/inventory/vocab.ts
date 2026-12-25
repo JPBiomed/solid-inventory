@@ -23,5 +23,10 @@ export const DCT = ns("http://purl.org/dc/terms/");
 export const IOP = ns("https://mapsofmaking.org/ns/iop#");
 export const XSD = ns("http://www.w3.org/2001/XMLSchema#");
 
+/** The shared equipment type list (mapsofmaking_ontology, standards/lists): same ids as `types.ts`. */
+export const EQUIPMENT = ns("https://mapsofmaking.org/ns/equipment#");
+/** The record standard a complete machine follows (mapsofmaking_ontology, standards/machine/1). */
+export const MACHINE_STANDARD = "https://mapsofmaking.org/ns/standards/machine/1";
+
 /** Not dereferenceable yet; IRIs are only compared. */
 export const INV = ns("https://w3id.org/solid-inventory/vocab#");

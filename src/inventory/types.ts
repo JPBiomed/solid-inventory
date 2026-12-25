@@ -12,6 +12,8 @@
  * crosswalk's altLabels. Adding a type is safe; changing a URL is not
  * (records already carry it).
  */
+import { EQUIPMENT } from "./vocab";
+
 export type Kind = "machine" | "tool";
 
 export interface EquipmentType {
@@ -55,8 +57,22 @@ export function typeById(id: string): EquipmentType | undefined {
   return TYPES.find((t) => t.id === id);
 }
 
-export function typeByUrl(url: string): EquipmentType | undefined {
-  return TYPES.find((t) => t.url === url);
+/** The type's address in the shared equipment list. */
+export function typeIri(type: EquipmentType): string {
+  return EQUIPMENT(type.id);
+}
+
+/**
+ * The type of a record. The shared address says it exactly. Without one, the
+ * Wikipedia page does, except where two types share a page (both 3D printers
+ * do): then the process decides, and if it can't, nothing is guessed. Going
+ * by the page alone showed every resin printer as a filament one.
+ */
+export function typeOf(item: { typeIri?: string; typeUrl: string; processes: string[] }): EquipmentType | undefined {
+  const exact = item.typeIri && TYPES.find((t) => typeIri(t) === item.typeIri);
+  if (exact) return exact;
+  const same = TYPES.filter((t) => t.url === item.typeUrl);
+  return same.length > 1 ? same.find((t) => t.processes.some((p) => item.processes.includes(p))) : same[0];
 }
 
 /** The type whose longest matching word appears in the text, or undefined. */

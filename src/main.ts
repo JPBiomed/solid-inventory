@@ -19,6 +19,8 @@ import { focusView, trackInputModality } from "./ui/a11y";
 import { renderError, renderPending } from "./ui/patterns";
 import { renderThemeButton, wireThemeButton } from "./ui/theme";
 import "./styles/inventory.css";
+import { registerAfterSave } from "./lib/typeIndex";
+import { IOP, MACHINE_STANDARD } from "./inventory/vocab";
 import { InventoryStore, DemoStore } from "./inventory/store";
 import { parseHash, resolve, type Ctx } from "./inventory/routes";
 import { seedDemo } from "./inventory/demo";
@@ -104,7 +106,13 @@ async function main(): Promise<void> {
 
   try {
     const podUrl = await getPrimaryPodUrl(webId);
-    await startApp(new InventoryStore(podUrl, webId), webId, podUrl);
+    const store = new InventoryStore(podUrl, webId);
+    store.onSaved = registerAfterSave(webId, podUrl, {
+      forClass: IOP("Equipment"),
+      standard: MACHINE_STANDARD,
+      location: store.root,
+    });
+    await startApp(store, webId, podUrl);
   } catch (err) {
     renderErrorView(webId, err);
   }

@@ -13,7 +13,7 @@ import { APP_NAME } from "../config";
 import { ICON } from "./icons";
 import { displayName, makeModel, ownName, placeCounts, type Item } from "./model";
 import { shortId, type Ctx } from "./routes";
-import { typeByUrl } from "./types";
+import { typeOf } from "./types";
 
 export { esc, toast };
 
@@ -37,7 +37,7 @@ export function kindIcon(item: Item): string {
 
 /** "Prusa Research · 3D printer (filament)": what it is, in a line. */
 export function itemSubline(item: Item): string {
-  const what = typeByUrl(item.typeUrl)?.label ?? "";
+  const what = typeOf(item)?.label ?? "";
   const by = ownName(item) ? makeModel(item) : "";
   return [by, what].filter(Boolean).join(" · ");
 }

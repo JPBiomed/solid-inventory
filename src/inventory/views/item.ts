@@ -3,10 +3,10 @@
  */
 import { displayName, makeModel, ownName, type Item } from "../model";
 import { registerRoute, type Ctx } from "../routes";
-import { typeByUrl } from "../types";
+import { typeOf } from "../types";
 import { ICON } from "../icons";
 import { $, busy, byShortId, esc, itemHref, kindIcon, renderFrame, toast } from "../ui";
-import { renderItemForm, savedMessage, wireItemForm } from "./form";
+import { LIFECYCLE_LABEL, renderItemForm, savedMessage, wireItemForm } from "./form";
 
 function notFound(ctx: Ctx): void {
   renderFrame(ctx, { title: "Not found", body: `<p class="lead">This item may have been deleted.</p><p><a href="#/">Back to the inventory</a></p>` });
@@ -35,7 +35,7 @@ const link = (url: string, text: string) => `<a href="${esc(url)}" target="_blan
 function renderItem(ctx: Ctx): void {
   const item = byShortId(ctx.items, ctx.params.id);
   if (!item) return notFound(ctx);
-  const type = typeByUrl(item.typeUrl);
+  const type = typeOf(item);
   renderFrame(ctx, {
     title: displayName(item),
     back: "#/",
@@ -45,7 +45,7 @@ function renderItem(ctx: Ctx): void {
     body: `
       ${item.photos.length ? `<div class="photo-gallery">${item.photos.map((_, i) => `<img data-photo="${i}" alt="Photo ${i + 1} of ${esc(displayName(item))}" />`).join("")}</div>` : ""}
       <section class="card-section stack">
-        <p class="item-kind">${kindIcon(item)} ${item.kind === "tool" ? "Tool" : "Machine"}${item.quantity > 1 ? ` · ${item.quantity} of them` : ""}</p>
+        <p class="item-kind">${kindIcon(item)} ${item.kind === "tool" ? "Tool" : "Machine"}${item.quantity > 1 ? ` · ${item.quantity} of them` : ""}${item.kind === "machine" && item.lifecycle !== "inService" ? ` · ${LIFECYCLE_LABEL[item.lifecycle]}` : ""}</p>
         <ul class="details">
           ${ownName(item) && makeModel(item) ? detail(ICON.tag, "Make and model", esc(makeModel(item))) : ""}
           ${detail(ICON.box, "Type", item.typeUrl ? link(item.typeUrl, type?.label ?? wikiTitle(item.typeUrl)) : "")}
@@ -98,7 +98,7 @@ function renderEdit(ctx: Ctx): void {
     submitLabel: "Save",
     cancelHref: back,
     onSave: async (next: Item) => {
-      const saved = await ctx.store.save(next);
+      const saved = await ctx.store.saveEach(next);
       toast(savedMessage(saved));
       ctx.go(back.slice(1));
     },
