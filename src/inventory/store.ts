@@ -54,6 +54,8 @@ export class InventoryStore {
   /** The photos container, ending in `/`. */
   readonly photosRoot: string;
   readonly webId: string;
+  /** Called after a machine is saved: `main.ts` adds them to the type index. */
+  onSaved: () => void = () => undefined;
   /** Photo URL → object URL, so a photo is fetched once per session, not once per screen. */
   private photoCache = new Map<string, Promise<string>>();
 
@@ -175,6 +177,7 @@ export class InventoryStore {
     const thing = applyItem(getThing(ds, saved.id), saved, { now, creator: this.webId || undefined });
     ds = setThing(ds, thing);
     await this.write(doc, ds);
+    if (saved.kind === "machine") this.onSaved();
     return datasetToItem(ds, doc) ?? saved;
   }
 

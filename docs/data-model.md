@@ -16,6 +16,11 @@ Backoffice can open one machine to a group without opening the rest.
 **Private by default.** The app never sets access. Showing an item, or the
 whole `inventory/` folder, to a team or on the map is done in Backoffice.
 
+**Found through the type index.** After a machine is saved, the app adds
+`inventory/items/` to the pod's private type index (`src/lib/typeIndex.ts`,
+[ADR 013](adr/013-type-index-says-what-is-where.md)): class `iop:Equipment`,
+standard `https://mapsofmaking.org/ns/standards/machine/1`.
+
 Prefixes: `iop:` https://mapsofmaking.org/ns/iop#, `schema:` https://schema.org/,
 `dct:` http://purl.org/dc/terms/, `inv:` https://w3id.org/solid-inventory/vocab#
 (this app's own terms, only for what no standard vocabulary says; only ever
